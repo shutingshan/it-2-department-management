@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import dayjs from "dayjs";
 import { Frame, Page } from "playwright";
 import { getAuthenticatedContext, launchBrowser } from "./dangquyunAuth";
 import { config } from "../config";
@@ -11,7 +12,7 @@ export interface ScrapedRow {
   [columnHeader: string]: string;
 }
 
-export type ExtractStrategy = "dangqu-virtual-grid" | "dangqu-grid" | "native-table" | "aria-grid";
+export type ExtractStrategy = "dangqu-api" | "dangqu-virtual-grid" | "dangqu-grid" | "native-table" | "aria-grid";
 
 export interface ScrapeResult {
   rows: ScrapedRow[];
@@ -691,6 +692,260 @@ function scanForColumnDefinitions(url: string, text: string): void {
 const LIST_API_PATTERN = /\/aggregatedata\/GraphQL\/page\/execute/i;
 
 /**
+ * 列表接口返回的是字段代号（SerialNumber/Bt/Fl…），这里映射回页面上的中文列名，
+ * 让 mapper 不用关心数据是从 DOM 还是从接口来的。
+ *
+ * 只映射 mapper 真正会读的列。名字对不上宁可不映射——mapper 里取不到某个键会走
+ * "没抓到就保留原值"的分支，比映射错一个字段、把别人的值写进来安全得多。
+ */
+const LIST_API_FIELD_TO_HEADER: Record<string, string> = {
+  SerialNumber: "编号",
+  Bt: "标题",
+  Fl: "分类",
+  State: "状态",
+  Gsyy: "归属应用",
+  mk_displayname: "功能模块",
+  Tjsj: "提交时间",
+  Slr: "受理人",
+  Gzr: "开发人员",
+  Fqr: "发起人",
+  Ssbm: "所属部门",
+  Qwwcsj: "期望完成",
+  Yjwcsj: "预计完成",
+  Sjwcsj: "实际完成",
+  combingTime: "预计梳理完成",
+  Scxysj: "实际梳理完成",
+  Gltapd: "关联TAPD",
+  PriorityLevel: "优先级",
+  WtmsText: "内容",
+  Fj_folder: "附件",
+  SLAdj: "SLA",
+};
+
+// 这些字段接口给的是 ISO 时间，页面列里显示的是 YYYY-MM-DD，统一成后者
+const LIST_API_TIME_FIELDS = new Set(["Tjsj", "Qwwcsj", "Yjwcsj", "Sjwcsj", "combingTime", "Scxysj"]);
+
+/** 把接口返回的一条记录转成 ScrapedRow（键为中文列名） */
+function apiRecordToRow(rec: Record<string, unknown>): ScrapedRow {
+  const row: ScrapedRow = {};
+  for (const [field, header] of Object.entries(LIST_API_FIELD_TO_HEADER)) {
+    const v = rec[field];
+    if (v === null || v === undefined) continue;
+    // 人员/部门这类字段是 [{Slr_name:"张三",Slr_value:"..."}] 的数组，取 _name
+    if (Array.isArray(v)) {
+      const names = v
+        .map((item) =>
+          item && typeof item === "object" ? (item as Record<string, unknown>)[`${field}_name`] : item
+        )
+        .filter((x): x is string => typeof x === "string" && x.trim() !== "");
+      if (names.length) row[header] = names.join("、");
+      continue;
+    }
+    if (typeof v === "string") {
+      const t = v.trim();
+      // 附件这类字段空值是字符串 "[]"，直接写进去会让表格显示一对方括号
+      if (!t || t === "[]" || t === "{}" || t === "null") continue;
+      row[header] = LIST_API_TIME_FIELDS.has(field) && /^\d{4}-\d{2}-\d{2}T/.test(t)
+        ? dayjs(t).format("YYYY-MM-DD")
+        : t;
+      continue;
+    }
+    if (typeof v === "number" || typeof v === "boolean") row[header] = String(v);
+  }
+  return row;
+}
+
+interface ListApiTemplate {
+  url: string;
+  /** 原始请求体 JSON 字符串，翻页时只改里面的 $skip/$limit */
+  body: string;
+  headers: Record<string, string>;
+}
+
+/**
+ * 捕获页面自己发出的列表接口请求，作为后续翻页的模板。
+ *
+ * 请求体里有 appId/pageVersion/graphQLSchemaId 这些只读的元数据，自己拼容易跟页面版本
+ * 对不上，直接复用页面发过的那一份最稳。为了确保能捕获到，这里主动 reload 一次页面。
+ */
+async function captureListApiTemplate(page: Page, timeoutMs = 60000): Promise<ListApiTemplate | null> {
+  let captured: ListApiTemplate | null = null;
+  const waiter = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      page.off("request", onRequest);
+      resolve();
+    }, timeoutMs);
+    // 同一个接口会被调用多次：一次 $count 查总数（响应只有 {"count":2446}），
+    // 一次 $skip/$limit 取当前页数据。只有后者能改 skip 翻页，必须认准它，
+    // 否则拿到的是 count 查询，改 $skip 毫无意义、返回的也不是工单行。
+    // 注意 graphQL 是嵌在 JSON 字符串里的，$skip 在请求体文本中是转义形式 \"$skip\"，
+    // 直接 includes('"$skip"') 匹配不到，得解析后看 graphQL 字段本身
+    const onRequest = (req: import("playwright").Request) => {
+      if (!LIST_API_PATTERN.test(req.url())) return;
+      const postData = req.postData();
+      if (!postData) return;
+      let graphQL = "";
+      try {
+        graphQL = String(JSON.parse(postData)?.graphQLExecuteInfo?.graphQL ?? "");
+      } catch {
+        return;
+      }
+      if (!graphQL.includes('"$skip"')) return;
+      captured = { url: req.url(), body: postData, headers: req.headers() };
+      clearTimeout(timer);
+      page.off("request", onRequest);
+      resolve();
+    };
+    page.on("request", onRequest);
+  });
+
+  await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+  await waiter;
+  return captured;
+}
+
+/**
+ * 在页面上下文里调一次列表接口，返回这一页的记录数组。
+ *
+ * 用页面自己的 fetch 发请求：同源、自动带上 cookie 和页面的鉴权头，
+ * 不需要在 Node 侧重新维护一套会话。
+ */
+async function fetchListPageViaApi(
+  page: Page,
+  template: ListApiTemplate,
+  skip: number,
+  limit: number
+): Promise<Record<string, unknown>[]> {
+  // 原样带回页面自己发请求时用的头。鉴权信息（token/租户标识等）都在这些自定义头里，
+  // 只带 Content-Type 会被网关判 401。浏览器禁止脚本设置的几个头要剔掉，否则 fetch 直接抛错
+  const FORBIDDEN = new Set([
+    "host",
+    "connection",
+    "content-length",
+    "cookie",
+    "origin",
+    "referer",
+    "user-agent",
+    "accept-encoding",
+    "accept-language",
+    "sec-fetch-site",
+    "sec-fetch-mode",
+    "sec-fetch-dest",
+    "sec-ch-ua",
+    "sec-ch-ua-mobile",
+    "sec-ch-ua-platform",
+  ]);
+  const headers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(template.headers)) {
+    const key = k.toLowerCase();
+    if (FORBIDDEN.has(key) || key.startsWith("sec-")) continue;
+    headers[k] = v;
+  }
+  headers["Content-Type"] = "application/json";
+
+  return page.evaluate(
+    async ({ url, body, headers, skip, limit }) => {
+      const payload = JSON.parse(body);
+      const gql = JSON.parse(payload.graphQLExecuteInfo.graphQL);
+
+      // graphQL 是一串串联的 stage，形如
+      //   [[{"$project":…},{"$sort":…},{"$skip":0},{"$limit":50}]]
+      // 网关对 stage 的校验是「每个对象必须有且只有一个键」，把 $skip 和 $limit 塞进
+      // 同一个对象会被判 400（错误信息 property length must be 1）。所以这里只改
+      // $skip 单独那个 stage，$limit 交给它自己那个 stage，两者不合并
+      const patch = (node: unknown): boolean => {
+        if (Array.isArray(node)) {
+          const idx = node.findIndex(
+            (it) => it && typeof it === "object" && !Array.isArray(it) && "$skip" in (it as object)
+          );
+          if (idx >= 0) {
+            const stages = node as Record<string, unknown>[];
+            stages[idx] = { $skip: skip };
+            // $limit 一般就在下一个 stage 上；没有就补一个，保证返回条数可控
+            const limitIdx = stages.findIndex((it, i) => i !== idx && it && "$limit" in it);
+            if (limitIdx >= 0) stages[limitIdx].$limit = limit;
+            else stages.splice(idx + 1, 0, { $limit: limit });
+            return true;
+          }
+          for (const item of node) if (patch(item)) return true;
+          return false;
+        }
+        if (node && typeof node === "object") {
+          for (const key of Object.keys(node as object)) if (patch((node as any)[key])) return true;
+        }
+        return false;
+      };
+      patch(gql);
+      payload.graphQLExecuteInfo.graphQL = JSON.stringify(gql);
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        // 把网关返回的错误原文带上，否则只能看到 400 这个数字，排查全靠猜
+        const detail = await res.text().catch(() => "");
+        throw new Error(`列表接口返回 HTTP ${res.status} ${detail.slice(0, 300)}`);
+      }
+      const json = await res.json();
+      const arr = json?.results?.[0]?.queryResult;
+      return Array.isArray(arr) ? (arr as Record<string, unknown>[]) : [];
+    },
+    { url: template.url, body: template.body, headers, skip, limit }
+  );
+}
+
+/** 模拟人工翻页的间隔：每页之间停 2~5 秒，避免短时间内连续打接口 */
+function humanPause(): Promise<void> {
+  const ms = 2000 + Math.floor(Math.random() * 3000);
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * 走接口采集整份工单列表。
+ *
+ * 相比滚 DOM：一次请求就是整页 50 条 × 73 字段，不存在"横向只渲染 7 列"的问题，
+ * 也不用为了触发懒加载反复推几十屏。请求次数从"每页几十次滚动"降到"每页 1 次"。
+ *
+ * maxPages 用于先只采一页、人工核对条数无误后再放开。
+ */
+async function scrapeViaListApi(
+  page: Page,
+  options: { maxPages: number; shouldCancel?: () => boolean }
+): Promise<{ rows: ScrapedRow[]; pageCount: number } | null> {
+  const template = await captureListApiTemplate(page);
+  if (!template) {
+    console.warn("[dangquyun] 没能捕获到列表接口请求，回退到 DOM 采集");
+    return null;
+  }
+  console.log("[dangquyun] 已捕获列表接口，改用接口采集（每页 1 次请求）");
+
+  const PAGE_SIZE = 50;
+  const rows: ScrapedRow[] = [];
+  let pageCount = 0;
+  let skip = 0;
+
+  while (pageCount < options.maxPages) {
+    if (options.shouldCancel?.()) throw new Error("任务被手动终止");
+    const items = await fetchListPageViaApi(page, template, skip, PAGE_SIZE);
+    if (items.length === 0) break;
+    rows.push(...items.map(apiRecordToRow));
+    pageCount += 1;
+    console.log(
+      `[dangquyun] 接口采集第 ${pageCount} 页：${items.length} 条（skip=${skip}，累计 ${rows.length} 条）`
+    );
+    skip += items.length;
+    if (items.length < PAGE_SIZE) break;
+    if (pageCount < options.maxPages) await humanPause();
+  }
+
+  return { rows, pageCount };
+}
+
+
+/**
  * DEBUG 模式下把列表接口的响应存盘并打印结构摘要。
  * DOM 那条路要跟双向虚拟化死磕，接口返回的却是整页全量行全量字段——
  * 摸清结构之后直接截获接口就能一步到位，这里先把结构摸出来。
@@ -928,10 +1183,37 @@ export async function scrapeDangquyunTicketList(
       );
     }
 
+    // 首选：直接调列表接口。一次请求就是整页 50 条 × 73 字段，
+    // 不像 DOM 那样受双向虚拟化影响（横向只渲染 7 列），也不用为了触发懒加载反复滚动。
+    // 捕获模板时会 reload 一次页面，所以放在 URL 校验之后、DOM 采集之前。
+    // 接口这条路任何一步不成立（捕获不到请求、返回空、字段结构不符）都返回 null，静默回退 DOM
+    const apiMaxPages = config.dangquyun.maxPages || MAX_PAGES;
+    const viaApi = await scrapeViaListApi(page, {
+      maxPages: apiMaxPages,
+      shouldCancel: options.shouldCancel,
+    }).catch((e) => {
+      console.warn(`[dangquyun] 接口采集失败，回退 DOM 采集：${(e as Error).message}`);
+      return null;
+    });
+    if (viaApi && viaApi.rows.length > 0) {
+      const deduped = dedupeByCode(viaApi.rows);
+      console.log(
+        `[dangquyun] 接口采集完成：${viaApi.pageCount} 页共 ${viaApi.rows.length} 条，按编号去重后 ${deduped.length} 条` +
+          (config.dangquyun.maxPages ? `（本次仅采前 ${config.dangquyun.maxPages} 页，用于核对）` : "")
+      );
+      return {
+        rows: deduped,
+        strategy: "dangqu-api",
+        pageCount: viaApi.pageCount,
+        scrollIncomplete: false,
+      };
+    }
+
+    // 走到这里说明接口采集没成功。捕获模板时可能 reload 过页面，原来的 frame 引用会失效，
+    // 回退 DOM 采集前必须重新取一次，否则会在已经销毁的 frame 上操作。
     // 很多低代码平台把实际业务内容渲染在 iframe 里，主页面本身可能只是个空壳，
     // 所以要连同页面里所有 iframe 一起找，而不只是主页面
     const targets: Locatable[] = [page, ...page.frames()];
-
     const scrollStat: ScrollStat = { incomplete: false };
     const firstPage = await waitForFirstPageData(targets, FIRST_PAGE_TIMEOUT_MS, scrollStat);
     if (!firstPage) {

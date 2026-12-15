@@ -132,17 +132,28 @@ export function verifyScrapedRowsAgainstCompletedTicket(
   }
 }
 
+// 同一个人在当曲云里会有全角/半角混写的两种形态：「王婷婷（IT）」和「王婷婷(IT)」。
+// 直接按字符串比较会把同一个人当成两个人，于是其中一种写法的工单会被范围过滤误伤漏掉，
+// 所以比较前先统一括号/冒号宽度并去掉空白
+function normalizeHandlerName(name: string): string {
+  return name
+    .replace(/（/g, "(")
+    .replace(/）/g, ")")
+    .replace(/：/g, ":")
+    .replace(/[\s\u3000]/g, "");
+}
+
 // 按「受理人范围」配置收敛本次要落库的行：配置为空表示不限制（保持升级前的行为）。
 // 受理人是多人字段（当曲云里用顿号/分号等拼接），命中其中任意一人即算在范围内
 export function applyHandlerScope(rows: ScrapedRow[]): ScrapedRow[] {
-  const allowed = store.fetchScopeHandlers.map((i) => i.value);
+  const allowed = store.fetchScopeHandlers.map((i) => normalizeHandlerName(i.value));
   if (!allowed.length) return rows;
   return rows.filter((row) => {
     const raw = row["受理人"]?.trim();
     if (!raw) return false;
     return raw
       .split(/[、,，;；\/]/)
-      .map((v) => v.trim())
+      .map((v) => normalizeHandlerName(v))
       .filter(Boolean)
       .some((name) => allowed.includes(name));
   });

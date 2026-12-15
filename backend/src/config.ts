@@ -37,6 +37,11 @@ export const config = {
       if (v === undefined) return "chrome";
       return v === "" ? undefined : (v as "chrome");
     },
+    // 只采前 N 页（0 或不设=全部）。用于先采一页人工核对条数，确认无误后再放开全量
+    get maxPages(): number {
+      const n = Number(process.env.DANGQUYUN_MAX_PAGES ?? "0");
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    },
   },
   tapd: {
     // 取数方式：api=开放平台API（默认，需要API账号口令）；browser=浏览器页面爬取
