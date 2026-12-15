@@ -2,7 +2,7 @@
  * TAPD 需求详情页字段抓取（浏览器模式，TAPD_FETCH_MODE=browser 时启用）。
  *
  * 主需求右侧字段面板的选择器已按真实页面 HTML 校准过（.entity-detail-right-col 结构），
- * 覆盖：TAPD状态、预估工时、完成工时、开发人员、测试人员、处理人、迭代、月度计划。
+ * 覆盖：TAPD状态、预估工时、完成工时、开发人员、测试人员、处理人、迭代、月度计划、发布计划。
  *
  * 子需求：页签内容容器是 .tab-item__sub-story，表格是 TAPD 自研的"tapd-light-table"组件——
  * 表头（<thead>）和表体（<tbody>）分属两个不同的 <table>，不能像原生表格那样在同一个
@@ -86,6 +86,13 @@ function parseHours(v: string | null): number | null {
 function parseNameList(v: string | null): string[] {
   if (!v) return [];
   return Array.from(new Set(v.split(/[、,，;；\s]+/).map((s) => s.trim()).filter(Boolean)));
+}
+
+// 只按顿号/逗号/分号切分，不切空白：给"发布计划"这类可能本身就是一句带空格文本的字段用，
+// 避免"2026-12-18 发布"被按空白切碎
+function parseTagList(v: string | null): string[] {
+  if (!v) return [];
+  return Array.from(new Set(v.split(/[、,，;；]+/).map((s) => s.trim()).filter(Boolean)));
 }
 
 // 字段结构与 API 模式共用同一份定义（tapdApi.ts），保证两种取数方式对上层完全等价
@@ -337,6 +344,10 @@ async function extractFieldsOnce(page: Page): Promise<TapdStoryFields | null> {
   const currentHandler = parseNameList(await findLabel("处理人", "处理人", "当前处理人"))[0] ?? null;
   const iterationName = await findLabel("迭代");
   const monthlyPlan = parseNameList(await findLabel("月度计划"));
+  // 发布计划：跟月度计划一样是各空间自定义字段（标签名"发布计划"），按标签读取。
+  // 跟月度计划不同，这里不按空白切分——发布计划可能是"2026-12-18 发布"这类带空格的日期文本，
+  // 按空白切会被切碎；只按顿号/逗号/分号分隔（tags 模式下多值用这些分隔）
+  const releasePlan = parseTagList(await findLabel("发布计划"));
   // 主需求的产品经理走当曲云同步、这里不用；子需求没有单独来源，靠这里读到的值补上
   const productManager = parseNameList(await findLabel("产品经理"))[0] ?? null;
 
@@ -351,6 +362,7 @@ async function extractFieldsOnce(page: Page): Promise<TapdStoryFields | null> {
     currentHandler ||
     iterationName ||
     monthlyPlan.length ||
+    releasePlan.length ||
     productManager ||
     emptyFields.length;
   if (!gotAnything) return null;
@@ -366,6 +378,7 @@ async function extractFieldsOnce(page: Page): Promise<TapdStoryFields | null> {
     iterationStart: null,
     iterationEnd: null,
     monthlyPlan,
+    releasePlan,
     productManager,
     subStories: null, // 子需求列表由 listSubStoryEntries + 逐条进详情页补齐
     emptyFields,

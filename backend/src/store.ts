@@ -107,6 +107,8 @@ class Store {
         automationPlanCompleteTime: t.automationPlanCompleteTime ?? null,
         completionStatus: t.completionStatus ?? "",
         expectedMonth: t.expectedMonth ?? null,
+        // 发布计划是后加的字段，旧 store.json 里没有这个键，兜底成空数组
+        releasePlan: t.releasePlan ?? [],
         spentHours: t.spentHours ?? null,
         triageHours: t.triageHours ?? null,
         devHours: t.devHours ?? null,

@@ -45,6 +45,7 @@ const DEFAULT_MIDDLE_ORDER = [
   "urgent",
   "priority",
   "monthlyPlan",
+  "releasePlan",
   "expectedMonth",
   "iterations",
   "expectedTriageTime",
@@ -685,6 +686,13 @@ export default function TicketCenter() {
         render: (_: string[], r: Ticket) => (
           <InlineMonthlyPlanInput ticket={r} options={facets.monthlyPlans} onSaved={reload} />
         ),
+      },
+      releasePlan: {
+        title: "发布计划",
+        dataIndex: "releasePlan",
+        width: 130,
+        // 只读：该字段仅由「获取TAPD信息」同步，不在列表里手工维护
+        render: (v: string[] | undefined) => (v && v.length ? v.join("、") : "-"),
       },
       expectedMonth: {
         title: "需方期望月度",

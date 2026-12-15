@@ -545,6 +545,14 @@ export function applyTapdFields(ticket: Ticket, fields: TapdStoryFields) {
     ticket.monthlyPlan = [];
   }
 
+  // 发布计划：同月度计划口径，直接替换成 TAPD 最新值；TAPD 上确认没填才清空，
+  // 没抓到/API模式不取时保持原值不动
+  if (fields.releasePlan.length) {
+    ticket.releasePlan = dedupe(fields.releasePlan);
+  } else if (isEmptyOnTapd("发布计划")) {
+    ticket.releasePlan = [];
+  }
+
   // 子需求：null 表示本次没能获取（保持原值），空数组表示确认没有子需求
   if (fields.subStories !== null) {
     ticket.subTickets = fields.subStories.map((s) => ({
@@ -723,6 +731,7 @@ router.post("/tapd/:id", async (req, res) => {
     check("处理人", !!fields.currentHandler);
     check("迭代", !!fields.iterationName);
     check("月度计划", fields.monthlyPlan.length > 0);
+    check("发布计划", fields.releasePlan.length > 0);
     if (fields.subStories === null) missingFields.push("子需求列表");
     res.json({ data: ticket, missingFields });
   } catch (e) {

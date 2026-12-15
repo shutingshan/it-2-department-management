@@ -200,6 +200,7 @@ export interface Ticket {
   priority: string | null; // 优先级（当曲云字段，如 High/Middle/Low）
   isReturned: boolean; // 是否退回
   monthlyPlan: string[]; // 月度计划（去重）
+  releasePlan: string[]; // 发布计划（TAPD 同步，去重）
   expectedMonth: string | null; // 需方期望月度（YYYY-MM），需方自行维护，候选值来源可配置
   iterations: IterationRef[]; // 迭代子表
   expectedTriageTime: string | null; // 预计梳理完成时间（当曲云）

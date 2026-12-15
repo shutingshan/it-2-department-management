@@ -48,6 +48,9 @@ export interface TapdStoryFields {
   iterationEnd: string | null;
   // 月度计划：TAPD 上一般是自定义字段，各空间字段名不同；取不到时为空数组（保持工单原值不动）
   monthlyPlan: string[];
+  // 发布计划：同月度计划一样是各空间自定义字段，浏览器模式按标签「发布计划」读取；
+  // API 模式暂不取，返回空数组，不参与清空判断（保持工单原值）
+  releasePlan: string[];
   // 产品经理：目前只有子需求会用到这个值（详情页面板里读到，见 tapdScraper.ts），
   // 主需求的产品经理走的是当曲云同步，这里放着不用，只是复用同一个"详情页字段面板"结构
   productManager: string | null;
@@ -226,7 +229,7 @@ export async function fetchTapdStoryFields(tapdUrl: string): Promise<TapdStoryFi
   }
 
   // API 一定会把字段带回来，所以"返回了但值为空"就等于TAPD上确实没填，可以放心清空工单里的值。
-  // 月度计划是各空间自定义字段（字段名不统一），API模式不取，因此不参与清空判断
+  // 月度计划/发布计划是各空间自定义字段（字段名不统一），API模式不取，因此不参与清空判断
   const isEmpty = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
   const emptyFields: string[] = [];
   if (isEmpty(story.status)) emptyFields.push("TAPD状态");
@@ -249,6 +252,8 @@ export async function fetchTapdStoryFields(tapdUrl: string): Promise<TapdStoryFi
     iterationEnd: iteration?.end ?? null,
     // 月度计划在TAPD上一般是各空间自定义字段，字段名不统一，API模式暂不取；保持工单原值
     monthlyPlan: [],
+    // 发布计划同理：各空间自定义字段，API模式暂不取；保持工单原值
+    releasePlan: [],
     // 主需求的产品经理走当曲云同步，这里不用；子需求的产品经理 API 模式暂不取
     productManager: null,
     subStories,

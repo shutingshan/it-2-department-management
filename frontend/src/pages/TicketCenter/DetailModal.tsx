@@ -163,6 +163,7 @@ export default function DetailModal({
             </Descriptions.Item>
             <Descriptions.Item label="优先级">{ticket.priority ?? "-"}</Descriptions.Item>
             <Descriptions.Item label="月度计划">{ticket.monthlyPlan.join("、") || "-"}</Descriptions.Item>
+            <Descriptions.Item label="发布计划">{(ticket.releasePlan ?? []).join("、") || "-"}</Descriptions.Item>
             <Descriptions.Item label="需方期望月度">
               <Select
                 size="small"

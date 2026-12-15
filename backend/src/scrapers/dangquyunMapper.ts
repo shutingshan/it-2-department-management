@@ -91,6 +91,8 @@ export function mapScrapedRowToTicket(row: ScrapedRow, existing?: Ticket): Ticke
     priority: emptyToNull(row["优先级"]),
     isReturned: existing?.isReturned ?? false,
     monthlyPlan: existing?.monthlyPlan ?? [],
+    // 发布计划同理：当曲云没有这一列，TAPD 同步过来的值在重新抓取当曲云时必须原样保留
+    releasePlan: existing?.releasePlan ?? [],
     // 需方期望月度是系统内自行维护的字段，当曲云没有对应列，同步时必须保留原值
     expectedMonth: existing?.expectedMonth ?? null,
     iterations,

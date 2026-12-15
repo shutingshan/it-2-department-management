@@ -197,6 +197,7 @@ export interface Ticket {
   priority: string | null;
   isReturned: boolean;
   monthlyPlan: string[];
+  releasePlan: string[];
   expectedMonth: string | null;
   iterations: IterationRef[];
   expectedTriageTime: string | null;
