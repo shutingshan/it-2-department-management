@@ -186,6 +186,18 @@ export default function FilterBar({
           size="small"
           mode="multiple"
           allowClear
+          placeholder="归属小组"
+          style={{ minWidth: 110 }}
+          showSearch
+          options={facets.groups.map((v) => ({ value: v, label: v }))}
+          value={filters.group}
+          onChange={(v) => set("group", v.length ? v : undefined)}
+          maxTagCount={1}
+        />
+        <Select
+          size="small"
+          mode="multiple"
+          allowClear
           placeholder="分类"
           style={{ minWidth: 110 }}
           showSearch

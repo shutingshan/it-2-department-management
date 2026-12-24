@@ -31,7 +31,7 @@ import "./TicketCenter.css";
 // 导出下拉里的模式。allRequirements=库内全量需求工单，不受列表筛选与显示范围配置影响
 type ExportKey = "all" | "selected" | "allRequirements" | "requester" | "itHandler";
 
-const FIXED_LEFT_KEYS = ["code", "tapdUrl", "owningApp", "module", "requester", "title", "content"];
+const FIXED_LEFT_KEYS = ["code", "tapdUrl", "owningApp", "module", "group", "requester", "title", "content"];
 const DEFAULT_MIDDLE_ORDER = [
   "category",
   "requesterDept",
@@ -624,6 +624,14 @@ export default function TicketCenter() {
       },
       owningApp: { title: "归属应用", dataIndex: "owningApp", width: 110, ellipsis: true },
       module: { title: "需求模块", dataIndex: "module", width: 120, ellipsis: true },
+      group: {
+        title: "归属小组",
+        dataIndex: "group",
+        width: 110,
+        ellipsis: true,
+        // 只读：由「模块 → 归属小组」映射在获取/更新工单时自动赋值
+        render: (v: string | undefined) => v || "-",
+      },
       requester: { title: "发起人", dataIndex: "requester", width: 90 },
       title: {
         title: "标题",

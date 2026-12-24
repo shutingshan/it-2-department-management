@@ -285,6 +285,7 @@ export function genTicket(year: number, seqInYear: number, submittedAt: dayjs.Da
     category,
     owningApp,
     module: moduleName,
+    group: "",
     title: randomPinyinTitle(),
     content: randomContent(),
     attachments: rand() > 0.75 ? [{ name: "需求说明.pdf", url: "#" }] : [],

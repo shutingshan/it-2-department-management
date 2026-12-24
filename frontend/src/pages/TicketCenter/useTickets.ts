@@ -16,6 +16,7 @@ export interface TicketFilters {
   expectedMonth?: string[];
   iteration?: string[];
   owningApp?: string[];
+  group?: string[];
   category?: string[];
   requesterDept?: string[];
   requester?: string[];
@@ -49,6 +50,7 @@ export interface Facets {
   expectedMonths: string[];
   iterations: string[];
   owningApps: string[];
+  groups: string[];
   categories: string[];
   devStatuses: string[];
 }
@@ -62,6 +64,7 @@ const EMPTY_FACETS: Facets = {
   expectedMonths: [],
   iterations: [],
   owningApps: [],
+  groups: [],
   categories: [],
   devStatuses: [],
 };

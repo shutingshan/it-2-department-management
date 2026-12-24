@@ -15,6 +15,7 @@ export interface TicketQuery {
   expectedMonth?: string[];
   iteration?: string[];
   owningApp?: string[];
+  group?: string[];
   category?: string[];
   requesterDept?: string[];
   requester?: string[];
@@ -83,6 +84,7 @@ export function parseQuery(q: Record<string, unknown>): TicketQuery {
     expectedMonth: toArray(q.expectedMonth),
     iteration: toArray(q.iteration),
     owningApp: toArray(q.owningApp),
+    group: toArray(q.group),
     category: toArray(q.category),
     requesterDept: toArray(q.requesterDept),
     requester: toArray(q.requester),
@@ -145,6 +147,7 @@ export function applyFilters(tickets: Ticket[], q: TicketQuery): Ticket[] {
       t.iterations.some((i) => q.iteration!.includes(stripCurrentIterationTag(i.name)))
     );
   if (q.owningApp?.length) result = result.filter((t) => q.owningApp!.includes(t.owningApp));
+  if (q.group?.length) result = result.filter((t) => q.group!.includes(t.group ?? ""));
   if (q.category?.length) result = result.filter((t) => q.category!.includes(t.category));
   if (q.requesterDept?.length) result = result.filter((t) => q.requesterDept!.includes(t.requesterDept));
   if (q.requester?.length) result = result.filter((t) => q.requester!.includes(t.requester));

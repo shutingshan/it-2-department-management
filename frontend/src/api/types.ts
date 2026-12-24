@@ -41,6 +41,13 @@ export interface ScopeConfigItem {
   value: string;
 }
 
+// 需求模块 → 归属小组 的映射规则（跟后端 types.ts 的 ModuleGroupRule 对应）
+export interface ModuleGroupRule {
+  id: string;
+  module: string;
+  group: string;
+}
+
 // handlers=获取工单受理人范围；categories=工单中心显示分类；defectCategories=缺陷跟进显示分类；
 // excludedApps / excludedStatuses=工单中心排除的归属应用 / 状态（排除语义，跟前两者相反）；
 // verifyCodes=抓取结果核验用的工单编号
@@ -179,6 +186,7 @@ export interface Ticket {
   category: string;
   owningApp: string;
   module: string; // 需求模块
+  group: string; // 归属小组（按模块映射自动赋值）
   title: string;
   content: string;
   attachments: Attachment[];

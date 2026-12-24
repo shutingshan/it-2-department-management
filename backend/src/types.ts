@@ -80,6 +80,14 @@ export interface ScopeConfigItem {
   value: string;
 }
 
+// 模块 → 归属小组 的映射规则。数据获取（新增/更新）时按工单的「需求模块」命中规则，
+// 自动给工单的「归属小组」字段赋值；修改规则后会重算已有工单
+export interface ModuleGroupRule {
+  id: string;
+  module: string; // 需求模块：可写完整模块路径，也可只写末级模块名
+  group: string; // 归属小组
+}
+
 export interface Account {
   id: string;
   userId: string; // 关联 USERS 中的人员记录，姓名/拼音码/部门等信息取自该记录
@@ -182,6 +190,7 @@ export interface Ticket {
   category: string; // 分类：需求/数据处理...
   owningApp: string; // 归属应用
   module: string; // 需求模块（当曲云列名「需求模块」，旧版页面为「功能模块」）
+  group: string; // 归属小组（按「模块→归属小组」映射自动赋值，空字符串表示未匹配）
   title: string;
   content: string;
   attachments: Attachment[];

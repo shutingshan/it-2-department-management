@@ -7,6 +7,7 @@ import type { ScopeConfigItem, ScopeKind } from "../../api/types";
 import { useAuthStore } from "../../store/auth";
 import DefectTreeSection from "./DefectTreeSection";
 import ExpectedMonthSection from "./ExpectedMonthSection";
+import ModuleGroupSection from "./ModuleGroupSection";
 import "./ScopeConfig.css";
 
 interface SectionMeta {
@@ -227,6 +228,8 @@ export default function ScopeConfig() {
           </div>
         );
       })}
+
+      <ModuleGroupSection />
 
       <DefectTreeSection />
 

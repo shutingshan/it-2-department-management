@@ -5,7 +5,8 @@ import { DEPARTMENTS, SEED_ADMIN, generateAccounts } from "./seed";
 import { buildUserDirectory } from "./userDirectory";
 import { applyDisplayScope, applyOwningAppExclusion, applyStatusExclusion } from "./filter";
 import { DEFAULT_EXPECTED_MONTH_SOURCE } from "./expectedMonth";
-import { Account, ChangeLogEntry, DefectTreeNode, Department, ExpectedMonthSource, ScopeConfigItem, InSiteMessage, LogEntry, Ticket, User } from "./types";
+import { Account, ChangeLogEntry, DefectTreeNode, Department, ExpectedMonthSource, ModuleGroupRule, ScopeConfigItem, InSiteMessage, LogEntry, Ticket, User } from "./types";
+import { applyModuleGroupsToTickets } from "./moduleGroup";
 
 // 工单/处理记录/站内信/同步日志是真实业务数据（不是每次启动都重新生成的模拟数据），
 // 必须落盘持久化，否则进程一重启（比如 ts-node-dev 检测到文件变化自动重启）就会全部丢失。
@@ -43,6 +44,8 @@ interface PersistedState {
   defectTreeNodes: DefectTreeNode[];
   // 「需方期望月度」下拉候选值的取值来源，管理员在范围配置页维护
   expectedMonthSource: ExpectedMonthSource;
+  // 需求模块 → 归属小组 的映射规则，管理员在范围配置页维护
+  moduleGroupRules: ModuleGroupRule[];
 }
 
 interface SyncJob {
@@ -86,6 +89,7 @@ class Store {
   defectCategories: ScopeConfigItem[] = DEFAULT_DEFECT_CATEGORIES();
   defectTreeNodes: DefectTreeNode[] = [];
   expectedMonthSource: ExpectedMonthSource = DEFAULT_EXPECTED_MONTH_SOURCE();
+  moduleGroupRules: ModuleGroupRule[] = [];
 
   constructor() {
     this.load();
@@ -109,6 +113,8 @@ class Store {
         expectedMonth: t.expectedMonth ?? null,
         // 发布计划是后加的字段，旧 store.json 里没有这个键，兜底成空数组
         releasePlan: t.releasePlan ?? [],
+        // 归属小组按映射规则自动推导；旧数据没有这个键时先兜底为空，加载完规则后重算
+        group: t.group ?? "",
         spentHours: t.spentHours ?? null,
         triageHours: t.triageHours ?? null,
         devHours: t.devHours ?? null,
@@ -138,6 +144,10 @@ class Store {
       // 老数据没有这个键时回退到默认来源（取自月度计划字段），即升级前的行为；
       // 逐项 ?? 兜底，避免以后新增配置项时旧落盘数据缺键导致 undefined 流进业务逻辑
       this.expectedMonthSource = { ...DEFAULT_EXPECTED_MONTH_SOURCE(), ...parsed.expectedMonthSource };
+      this.moduleGroupRules = parsed.moduleGroupRules ?? [];
+      // 归属小组是随规则推导出来的字段：启动时按当前规则重算一遍，
+      // 保证老数据补齐该字段，也避免规则与工单里的值不一致
+      applyModuleGroupsToTickets(this.tickets, this.moduleGroupRules);
 
       // 兜底：管理员账号是锁定的、页面上删不掉，但万一落盘数据被手工改坏导致一个管理员都没有，
       // 就会彻底登不进系统、也没有任何入口能把它加回来。这里补一个回去，避免被锁在门外
@@ -173,6 +183,7 @@ class Store {
         defectCategories: this.defectCategories,
         defectTreeNodes: this.defectTreeNodes,
         expectedMonthSource: this.expectedMonthSource,
+        moduleGroupRules: this.moduleGroupRules,
       };
       const tmpFile = `${DATA_FILE}.tmp`;
       fs.writeFileSync(tmpFile, JSON.stringify(state));

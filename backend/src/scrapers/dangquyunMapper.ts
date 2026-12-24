@@ -1,6 +1,8 @@
 import dayjs from "dayjs";
 import { v4 as uuid } from "uuid";
 import { resolveStage } from "../mapping";
+import { store } from "../store";
+import { resolveGroupForModule } from "../moduleGroup";
 import { Attachment, Ticket, TicketStatus, TICKET_STATUSES } from "../types";
 import { ScrapedRow } from "./dangquyunScraper";
 
@@ -65,6 +67,9 @@ export function mapScrapedRowToTicket(row: ScrapedRow, existing?: Ticket): Ticke
   const expectedCompleteTime = emptyToNull(row["预计完成"]) ?? emptyToNull(row["期望完成"]);
   const actualCompleteTime = emptyToNull(row["实际完成"]);
   const submittedAt = emptyToNull(row["提交时间"]) ?? dayjs().format("YYYY-MM-DD");
+  const module = row["需求模块"]?.trim() || row["功能模块"]?.trim() || "-";
+  // 归属小组按「模块 → 小组」映射自动赋值；映射由管理员在「取数与显示范围」页维护
+  const group = resolveGroupForModule(module, store.moduleGroupRules);
 
   return {
     id: existing?.id ?? uuid(),
@@ -72,7 +77,8 @@ export function mapScrapedRowToTicket(row: ScrapedRow, existing?: Ticket): Ticke
     tapdUrl,
     category: row["分类"]?.trim() || "-",
     owningApp: row["归属应用"]?.trim() || "-",
-    module: row["需求模块"]?.trim() || row["功能模块"]?.trim() || "-",
+    module,
+    group,
     title: row["标题"]?.trim() || "",
     content: row["内容"]?.trim() || "",
     attachments: parseAttachments(row["附件"]),

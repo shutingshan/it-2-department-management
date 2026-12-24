@@ -90,6 +90,7 @@ router.get("/", (req, res) => {
       facetSource("iteration").flatMap((t) => t.iterations.map((i) => stripCurrentIterationTag(i.name)))
     ).sort(),
     owningApps: dedupe(facetSource("owningApp").map((t) => t.owningApp)).sort(),
+    groups: dedupe(facetSource("group").map((t) => t.group)).filter((v) => v && v.trim()).sort(),
     // 期望月度的候选值不走 facetSource：它不是"当前数据里出现过什么"，而是管理员配置的
     // 一份可选清单（见 expectedMonth.ts），需方要能填系统里还没排到的月份
     expectedMonths: resolveExpectedMonthOptions(store.tickets, store.expectedMonthSource),
