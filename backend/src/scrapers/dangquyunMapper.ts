@@ -92,6 +92,7 @@ export function mapScrapedRowToTicket(row: ScrapedRow, existing?: Ticket): Ticke
     stage,
     status,
     devStatus,
+    devStatusHistory: existing?.devStatusHistory ?? [],
     urgent: existing?.urgent ?? "",
     remark: existing?.remark ?? "",
     priority: emptyToNull(row["优先级"]),

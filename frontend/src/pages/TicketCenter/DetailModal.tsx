@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Descriptions, Input, InputNumber, Modal, Select, Space, Table, Tag, Timeline, Typography, message } from "antd";
 import { CopyOutlined, LinkOutlined } from "@ant-design/icons";
 import { api } from "../../api/client";
-import { formatIterations, hoursDeviation, STAGE_COLORS } from "../../api/types";
+import { formatDurationHours, formatIterations, hoursDeviation, STAGE_COLORS } from "../../api/types";
 import type { Ticket } from "../../api/types";
 import { useAuthStore } from "../../store/auth";
 import { copyText } from "../../utils/clipboard";
@@ -153,6 +153,15 @@ export default function DetailModal({
             </Descriptions.Item>
             <Descriptions.Item label="状态">{ticket.status}</Descriptions.Item>
             <Descriptions.Item label="TAPD状态">{ticket.devStatus ?? "-"}</Descriptions.Item>
+            <Descriptions.Item label="转测试→待验收">
+              {formatDurationHours(ticket.statusDurations?.toPendingAcceptanceHours)}
+            </Descriptions.Item>
+            <Descriptions.Item label="待验收→已验收">
+              {formatDurationHours(ticket.statusDurations?.toAcceptedHours)}
+            </Descriptions.Item>
+            <Descriptions.Item label="已验收→已完成">
+              {formatDurationHours(ticket.statusDurations?.toCompletedHours)}
+            </Descriptions.Item>
             <Descriptions.Item label="紧急">
               <Input
                 size="small"
@@ -267,6 +276,24 @@ export default function DetailModal({
               </Descriptions.Item>
             )}
           </Descriptions>
+
+          <div style={{ marginTop: 12 }}>
+            <Typography.Title level={5}>TAPD状态流转记录</Typography.Title>
+            {ticket.devStatusHistory?.length ? (
+              <Timeline
+                items={ticket.devStatusHistory.map((h) => ({
+                  children: (
+                    <span>
+                      <Tag>{h.status}</Tag>
+                      <span style={{ fontSize: 12, color: "#8c8c8c" }}>{h.time}</span>
+                    </span>
+                  ),
+                }))}
+              />
+            ) : (
+              <Typography.Text type="secondary">暂无记录（启用记录后的 TAPD 同步会开始累计）</Typography.Text>
+            )}
+          </div>
 
           {ticket.subTickets.length > 0 && (
             <div style={{ marginTop: 12 }}>

@@ -299,6 +299,7 @@ export function genTicket(year: number, seqInYear: number, submittedAt: dayjs.Da
     stage,
     status,
     devStatus,
+    devStatusHistory: [],
     urgent: rand() > 0.85 ? "紧急" : "",
     remark: "",
     priority: pick(["High High", "High", "Middle", "Low"]),

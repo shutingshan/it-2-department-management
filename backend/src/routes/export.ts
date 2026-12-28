@@ -8,6 +8,7 @@ import { canAccessDefects, canAccessRequirementAnalysis, isAdmin } from "../perm
 import { hoursDeviation, Ticket } from "../types";
 import { dedupe, stripCurrentIterationTag } from "../mapping";
 import { computeRequirementModuleStats } from "../requirementModules";
+import { computeStatusDurations } from "../statusDuration";
 
 const router = Router();
 
@@ -31,6 +32,9 @@ const COLUMNS: { header: string; key: string; width: number }[] = [
   { header: "工单阶段", key: "stage", width: 12 },
   { header: "状态", key: "status", width: 10 },
   { header: "TAPD状态", key: "devStatus", width: 12 },
+  { header: "转测试→待验收(小时)", key: "toPendingAcceptanceHours", width: 18 },
+  { header: "待验收→已验收(小时)", key: "toAcceptedHours", width: 18 },
+  { header: "已验收→已完成(小时)", key: "toCompletedHours", width: 18 },
   { header: "紧急", key: "urgent", width: 8 },
   { header: "优先级", key: "priority", width: 10 },
   { header: "月度计划", key: "monthlyPlan", width: 14 },
@@ -99,6 +103,7 @@ function toDefectRow(t: Ticket) {
 }
 
 function toRow(t: Ticket) {
+  const durations = computeStatusDurations(t.devStatusHistory);
   return {
     code: t.code,
     tapdUrl: dash(t.tapdUrl),
@@ -117,6 +122,9 @@ function toRow(t: Ticket) {
     stage: t.stage,
     status: t.status,
     devStatus: dash(t.devStatus),
+    toPendingAcceptanceHours: durations.toPendingAcceptanceHours ?? "-",
+    toAcceptedHours: durations.toAcceptedHours ?? "-",
+    toCompletedHours: durations.toCompletedHours ?? "-",
     urgent: dash(t.urgent),
     priority: dash(t.priority),
     monthlyPlan: joinList(t.monthlyPlan),

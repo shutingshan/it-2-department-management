@@ -13,7 +13,7 @@ import { restrictToHorizontalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, horizontalListSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import { useLocation, useOutletContext } from "react-router-dom";
 import { api } from "../../api/client";
-import { formatIterations, hoursDeviation, STAGE_COLORS } from "../../api/types";
+import { formatDurationHours, formatIterations, hoursDeviation, STAGE_COLORS } from "../../api/types";
 import type { Ticket } from "../../api/types";
 import { useAuthStore } from "../../store/auth";
 import { useFilteredTicketsStore } from "../../store/filteredTickets";
@@ -42,6 +42,9 @@ const DEFAULT_MIDDLE_ORDER = [
   "stage",
   "status",
   "devStatus",
+  "toPendingAcceptance",
+  "toAccepted",
+  "toCompleted",
   "urgent",
   "priority",
   "monthlyPlan",
@@ -677,6 +680,25 @@ export default function TicketCenter() {
         dataIndex: "devStatus",
         width: 100,
         render: (v: string | null) => v ?? "-",
+      },
+      // 三段测试后停留时长：由 TAPD状态流转记录计算，只读
+      toPendingAcceptance: {
+        title: "转测试→待验收",
+        key: "toPendingAcceptance",
+        width: 120,
+        render: (_: unknown, r: Ticket) => formatDurationHours(r.statusDurations?.toPendingAcceptanceHours),
+      },
+      toAccepted: {
+        title: "待验收→已验收",
+        key: "toAccepted",
+        width: 120,
+        render: (_: unknown, r: Ticket) => formatDurationHours(r.statusDurations?.toAcceptedHours),
+      },
+      toCompleted: {
+        title: "已验收→已完成",
+        key: "toCompleted",
+        width: 120,
+        render: (_: unknown, r: Ticket) => formatDurationHours(r.statusDurations?.toCompletedHours),
       },
       urgent: {
         title: "紧急",

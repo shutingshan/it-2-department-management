@@ -156,6 +156,14 @@ export interface ChangeLogEntry {
   actor: string;
 }
 
+// 状态流转记录：每次同步观察到 TAPD状态（devStatus）发生变化时追一条，
+// 用于计算「转测试 → 待验收 → 已验收 → 已完成」各段的停留时长。
+// 历史状态变更时间 TAPD 列表/详情接口不返回，只能从启用该记录之后的同步开始累计
+export interface StatusTransition {
+  status: string;
+  time: string; // YYYY-MM-DD HH:mm:ss
+}
+
 export interface ProcessingNote {
   time: string;
   actor: string;
@@ -204,6 +212,7 @@ export interface Ticket {
   stage: TicketStage; // 工单阶段
   status: TicketStatus; // 状态
   devStatus: string | null; // TAPD 需求开发状态（用于阶段映射）
+  devStatusHistory: StatusTransition[]; // TAPD状态流转记录（用于计算各阶段停留时长）
   urgent: string; // 紧急（文本输入，如"紧急"/"急"；空字符串表示不紧急。需求方等角色手动维护，跟优先级是两回事）
   remark: string; // 备注（工单中心内维护，所有角色可实时编辑）
   priority: string | null; // 优先级（当曲云字段，如 High/Middle/Low）

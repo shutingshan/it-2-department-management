@@ -15,6 +15,7 @@ import { MONTH_RE, resolveExpectedMonthOptions } from "../expectedMonth";
 import { dedupe, stripCurrentIterationTag } from "../mapping";
 import { computeCardStats } from "../cards";
 import { ChangeLogEntry } from "../types";
+import { withStatusDurations } from "../statusDuration";
 
 const router = Router();
 
@@ -100,7 +101,12 @@ router.get("/", (req, res) => {
     devStatuses: dedupe(facetSource("devStatus").map((t) => t.devStatus || EMPTY_TOKEN)).sort(),
   };
 
-  res.json({ data: pageData, total: filtered.length, facets, lastUpdateTime: store.lastUpdateTime });
+  res.json({
+    data: pageData.map(withStatusDurations),
+    total: filtered.length,
+    facets,
+    lastUpdateTime: store.lastUpdateTime,
+  });
 });
 
 router.get("/:id", (req, res) => {
@@ -110,7 +116,7 @@ router.get("/:id", (req, res) => {
   if (!canViewTicket(ticket, actor, actorRole)) {
     return res.status(403).json({ message: "无权限查看该工单" });
   }
-  res.json({ data: ticket });
+  res.json({ data: withStatusDurations(ticket) });
 });
 
 // 紧急、备注两个字段所有角色均可实时编辑；缺陷跟进的几个字段同理，均为人工维护、不受同步影响
@@ -324,7 +330,7 @@ router.patch("/:id", (req, res) => {
     });
   }
 
-  res.json({ data: ticket });
+  res.json({ data: withStatusDurations(ticket) });
 });
 
 router.post("/:id/claim", (req, res) => {
@@ -337,7 +343,7 @@ router.post("/:id/claim", (req, res) => {
     actor,
     content: "接单",
   });
-  res.json({ data: ticket });
+  res.json({ data: withStatusDurations(ticket) });
 });
 
 router.post("/:id/transfer", (req, res) => {
@@ -360,7 +366,7 @@ router.post("/:id/transfer", (req, res) => {
       actor,
     },
   ]);
-  res.json({ data: ticket });
+  res.json({ data: withStatusDurations(ticket) });
 });
 
 // 批量删除工单：勾选列表里的数据后手动删除。仅管理员可操作。

@@ -133,6 +133,19 @@ export type TicketStage =
   | "已完成"
   | "关闭";
 
+// TAPD状态流转记录（跟后端 types.ts 的 StatusTransition 对应）
+export interface StatusTransition {
+  status: string;
+  time: string;
+}
+
+// 「转测试→待验收→已验收→已完成」各段停留时长（小时），缺数据为 null
+export interface StatusDurations {
+  toPendingAcceptanceHours: number | null;
+  toAcceptedHours: number | null;
+  toCompletedHours: number | null;
+}
+
 export interface IterationRef {
   name: string;
   start: string;
@@ -200,6 +213,7 @@ export interface Ticket {
   stage: TicketStage;
   status: TicketStatus;
   devStatus: string | null;
+  devStatusHistory: StatusTransition[]; // TAPD状态流转记录
   urgent: string; // 紧急：文本输入，空字符串表示不紧急
   remark: string;
   priority: string | null;
@@ -222,6 +236,7 @@ export interface Ticket {
   subTickets: SubTicket[];
   processingNotes: ProcessingNote[];
   changeHistory: ChangeLogEntry[];
+  statusDurations?: StatusDurations; // 后端列表/详情接口附带计算出的各段时长
   slaFlag: string | null;
   tapdErrorNote: SyncErrorNote | null;
   dangquyunErrorNote: SyncErrorNote | null;
@@ -266,6 +281,16 @@ export interface SyncJob {
   startedAt: string;
   finishedAt: string | null;
   failReasons: string[];
+}
+
+// 把小时数格式化成易读文案：<1 小时显示分钟，<24 小时显示小时，>=24 显示 X天Y小时
+export function formatDurationHours(hours: number | null | undefined): string {
+  if (hours === null || hours === undefined) return "-";
+  if (hours < 1) return `${Math.round(hours * 60)}分钟`;
+  if (hours < 24) return `${Number(hours.toFixed(1))}小时`;
+  const days = Math.floor(hours / 24);
+  const rest = Number((hours - days * 24).toFixed(1));
+  return rest ? `${days}天${rest}小时` : `${days}天`;
 }
 
 export function hoursDeviation(t: Pick<Ticket, "estimatedHours" | "actualHours">): number {

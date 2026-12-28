@@ -115,6 +115,8 @@ class Store {
         releasePlan: t.releasePlan ?? [],
         // 归属小组按映射规则自动推导；旧数据没有这个键时先兜底为空，加载完规则后重算
         group: t.group ?? "",
+        // TAPD状态流转记录：旧数据没有这个键，兜底为空数组
+        devStatusHistory: t.devStatusHistory ?? [],
         spentHours: t.spentHours ?? null,
         triageHours: t.triageHours ?? null,
         devHours: t.devHours ?? null,

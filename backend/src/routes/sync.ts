@@ -21,6 +21,7 @@ import {
 import { config } from "../config";
 import { applyFilters, parseQuery, scopeForActor, TicketQuery } from "../filter";
 import { SyncPermission, Ticket } from "../types";
+import { recordDevStatusTransition } from "../statusDuration";
 
 // 权限不足跟"抓取失败"是两码事：前者该返回 403 让前端明确提示去找管理员开权限，
 // 后者才是 500。用独立错误类型区分，不靠匹配错误文案
@@ -513,8 +514,15 @@ export function applyTapdFields(ticket: Ticket, fields: TapdStoryFields) {
   // 只有"抓取失败没读到"的字段才保持工单原值不动
   const isEmptyOnTapd = (name: string) => fields.emptyFields.includes(name);
 
+  const oldDevStatus = ticket.devStatus;
   if (fields.tapdStatus) ticket.devStatus = fields.tapdStatus;
   else if (isEmptyOnTapd("TAPD状态")) ticket.devStatus = null;
+
+  // 记录 TAPD状态流转，供计算「转测试→待验收→已验收→已完成」各段停留时长。
+  // 首次同步（history 为空）即使状态没变也记一条作为起算点；之后只在状态变化时追加
+  if (ticket.devStatus && (ticket.devStatus !== oldDevStatus || !(ticket.devStatusHistory?.length ?? 0))) {
+    recordDevStatusTransition(ticket, ticket.devStatus, dayjs().format("YYYY-MM-DD HH:mm:ss"));
+  }
 
   if (fields.estimatedHours !== null) ticket.estimatedHours = fields.estimatedHours;
   else if (isEmptyOnTapd("预估工时")) ticket.estimatedHours = 0;
