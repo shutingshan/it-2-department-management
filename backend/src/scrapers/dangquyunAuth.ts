@@ -79,6 +79,38 @@ async function looksLikeLoginPage(context: BrowserContext): Promise<boolean> {
   return passwordInput > 0;
 }
 
+// 当曲云登录页默认展示「企业微信扫码」页签，账号/密码表单要点「工号密码登录」或
+// 「返回普通账号登录」之后才会渲染出来。不先切换就直接找输入框，会一直找不到密码框
+async function hasVisiblePasswordInput(page: Page): Promise<boolean> {
+  return (await page.locator('input[type="password"]:visible').count()) > 0;
+}
+
+async function switchToPasswordLogin(page: Page): Promise<void> {
+  const deadline = Date.now() + 30000;
+  const entries = [
+    () => page.getByRole("button", { name: /返回普通账号登录/ }),
+    () => page.getByRole("tab", { name: /工号密码登录/ }),
+    () => page.getByText(/返回普通账号登录/),
+    () => page.getByText(/工号密码登录/),
+  ];
+  while (Date.now() < deadline) {
+    if (await hasVisiblePasswordInput(page)) return;
+    for (const make of entries) {
+      try {
+        const loc = make();
+        if ((await loc.count()) > 0 && (await loc.first().isVisible().catch(() => false))) {
+          await loc.first().click({ timeout: 3000 }).catch(() => {});
+          await page.waitForTimeout(1000);
+          if (await hasVisiblePasswordInput(page)) return;
+        }
+      } catch {
+        // 这一种入口不可用，继续尝试下一种
+      }
+    }
+    await page.waitForTimeout(800);
+  }
+}
+
 async function performLogin(context: BrowserContext) {
   const page = context.pages()[0] ?? (await context.newPage());
   const loginUrl = config.dangquyun.loginUrl || config.dangquyun.targetUrl;
@@ -86,27 +118,29 @@ async function performLogin(context: BrowserContext) {
   console.log(`[dangquyun] 未检测到有效登录态，开始登录流程: ${loginUrl}`);
   await gotoAndSettle(page, loginUrl);
 
+  // 先切到账号密码登录方式（默认是企业微信扫码），再等密码框渲染出来
+  await switchToPasswordLogin(page);
+
   // 登录页是 React 客户端渲染（页面骨架里页脚版权信息等文字先于登录表单出现），
   // gotoAndSettle 的"页面有文字就算就绪"判断会提前满足，账号/密码输入框此时可能还没挂载，
   // 需要单独等输入框真正出现在 DOM 里
   try {
-    await page.waitForSelector(
-      'input[type="password"], input[type="text"], input[type="tel"], input[type="email"]',
-      { timeout: 240000 }
-    );
+    await page.waitForSelector('input[type="password"]:visible', { timeout: 240000 });
   } catch {
     // 等不到就继续走后面的兜底逻辑（会截图并报出"找不到输入框"的错误，方便排查）
   }
   await dumpDebug(context, "login-page-before-fill");
 
-  // 尝试用较通用的方式定位账号/密码输入框和登录按钮；
-  // 如果这套定位方式跟当曲云实际页面对不上，把 debug 截图/HTML 发回来，我再针对性调整选择器
+  // 只取可见输入框：登录页里可能还残留隐藏域的输入框，按 DOM 顺序取第一个会填错地方
   const usernameCandidates = [
-    page.getByPlaceholder(/账号|用户名|手机号|邮箱|username|email/i),
-    page.locator('input[type="text"]'),
-    page.locator('input:not([type="password"]):not([type="hidden"]):not([type="checkbox"])').first(),
+    page.locator('input[type="text"]:visible, input[type="tel"]:visible, input[type="email"]:visible'),
+    page
+      .locator(
+        'input:not([type="password"]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):visible'
+      )
+      .first(),
   ];
-  const passwordCandidates = [page.locator('input[type="password"]')];
+  const passwordCandidates = [page.locator('input[type="password"]:visible')];
 
   let usernameFilled = false;
   for (const locator of usernameCandidates) {
@@ -134,9 +168,12 @@ async function performLogin(context: BrowserContext) {
 
   await dumpDebug(context, "login-page-after-fill");
 
+  // 提交按钮优先取表单里的 submit 按钮：页面上还有「渠成企业登录」「钉钉登录」这类
+  // 同样是按钮、名字里也带“登录”的入口，按名字模糊匹配会点错成切换登录方式
   const submitCandidates = [
-    page.getByRole("button", { name: /登录|登陆|log ?in|sign ?in/i }),
-    page.locator('button[type="submit"]'),
+    page.locator('button[type="submit"]:visible'),
+    page.getByRole("button", { name: /^\s*登\s*录\s*$/ }).filter({ visible: true }),
+    page.getByRole("button", { name: /登录|登陆|log ?in|sign ?in/i }).filter({ visible: true }),
   ];
   let clicked = false;
   for (const locator of submitCandidates) {
