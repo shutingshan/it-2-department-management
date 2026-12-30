@@ -62,8 +62,12 @@ export function mapScrapedRowToTicket(row: ScrapedRow, existing?: Ticket): Ticke
   const stage = resolveStage(status, devStatus, iterations);
 
   const tapdUrl = emptyToNull(row["关联TAPD"]);
-  const developer = parseNameList(row["开发人员"]);
+  // 当曲云没有「开发人员」字段，开发人员只按 TAPD 同步逻辑赋值：
+  // 抓取时保留已有值（新建工单留空），不能用当曲云数据覆盖 TAPD 的结果。
+  // 当前处理人暂按「保留已有值、新建时兜底为受理人」处理，后续按新规则再调整
+  const developer = existing?.developer ?? [];
   const handler = emptyToNull(row["受理人"]) ?? "";
+  const currentHandler = existing?.currentHandler || handler;
   const expectedCompleteTime = emptyToNull(row["预计完成"]) ?? emptyToNull(row["期望完成"]);
   const actualCompleteTime = emptyToNull(row["实际完成"]);
   const submittedAt = emptyToNull(row["提交时间"]) ?? dayjs().format("YYYY-MM-DD");
@@ -86,7 +90,7 @@ export function mapScrapedRowToTicket(row: ScrapedRow, existing?: Ticket): Ticke
     requesterPinyin: existing?.requesterPinyin ?? "",
     requesterDept: row["所属部门"]?.trim() || "",
     watcher: parseWatcher(row, existing),
-    currentHandler: developer[0] ?? handler,
+    currentHandler,
     itHandler: handler,
     developer,
     stage,

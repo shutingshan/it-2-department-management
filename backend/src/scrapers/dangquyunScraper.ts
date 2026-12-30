@@ -707,7 +707,8 @@ const LIST_API_FIELD_TO_HEADER: Record<string, string> = {
   mk_displayname: "功能模块",
   Tjsj: "提交时间",
   Slr: "受理人",
-  Gzr: "开发人员",
+  // 当曲云列表没有「开发人员」列（Gzr 不是开发人员，不要映射到该字段）；
+  // 开发人员/当前处理人由 TAPD 同步维护
   Fqr: "发起人",
   Ssbm: "所属部门",
   Qwwcsj: "期望完成",
